@@ -87,11 +87,19 @@ export const PrivateChat: React.FC = () => {
   useEffect(() => {
     if (!socialSocket) return;
 
-    const handleNewMessage = (msg: Message) => {
+    // Handler sends ack callback for reliable delivery confirmation
+    const handleNewMessage = (msg: Message, ackCallback?: () => void) => {
       console.log("New Private Message:", msg);
-      setLogs((prev) => [...prev, msg]);
+      setLogs((prev) => {
+        // Deduplicate: skip if message already exists (e.g., from file upload REST response)
+        if (prev.some((m) => m.id === msg.id)) return prev;
+        return [...prev, msg];
+      });
+      // Acknowledge receipt to server (ack-based delivery)
+      if (typeof ackCallback === "function") ackCallback();
     };
 
+    let typingTimeout: ReturnType<typeof setTimeout> | null = null;
     const handleTyping = (data: {
       userId: string;
       conversationId: string;
@@ -99,6 +107,13 @@ export const PrivateChat: React.FC = () => {
     }) => {
       if (data.conversationId === conversationId && data.userId !== "Me") {
         setIsTyping(data.isTyping);
+        // Auto-clear typing indicator after 5s (handles disconnect-mid-typing)
+        if (data.isTyping) {
+          if (typingTimeout) clearTimeout(typingTimeout);
+          typingTimeout = setTimeout(() => setIsTyping(false), 5000);
+        } else {
+          if (typingTimeout) clearTimeout(typingTimeout);
+        }
       }
     };
 
@@ -165,12 +180,32 @@ export const PrivateChat: React.FC = () => {
       );
     };
 
+    // Handle message unsent (delete-for-everyone real-time update)
+    const handleMessageUnsent = (data: { messageId: string }) => {
+      setLogs((prev) => prev.filter((msg) => msg.id !== data.messageId));
+    };
+
+    // Handle batch delivery confirmations (offline messages delivered on reconnect)
+    const handleDeliveredBatch = (data: { messageIds: string[] }) => {
+      setLogs((prev) =>
+        prev.map((msg) =>
+          data.messageIds.includes(msg.id) &&
+          (msg.senderId === "Me" || msg.senderId === userId) &&
+          msg.status === "SENT"
+            ? { ...msg, status: "DELIVERED" as const }
+            : msg,
+        ),
+      );
+    };
+
     socialSocket.on("new_message", handleNewMessage);
     socialSocket.on("typing", handleTyping);
     socialSocket.on("message_reaction", handleReaction);
     socialSocket.on("reaction_removed", handleReactionRemoved);
     socialSocket.on("messages_read", handleMessagesRead);
     socialSocket.on("message_delivered", handleMessageDelivered);
+    socialSocket.on("message_unsent", handleMessageUnsent);
+    socialSocket.on("messages_delivered_batch", handleDeliveredBatch);
 
     return () => {
       socialSocket.off("new_message", handleNewMessage);
@@ -179,6 +214,9 @@ export const PrivateChat: React.FC = () => {
       socialSocket.off("reaction_removed", handleReactionRemoved);
       socialSocket.off("messages_read", handleMessagesRead);
       socialSocket.off("message_delivered", handleMessageDelivered);
+      socialSocket.off("message_unsent", handleMessageUnsent);
+      socialSocket.off("messages_delivered_batch", handleDeliveredBatch);
+      if (typingTimeout) clearTimeout(typingTimeout);
     };
   }, [socialSocket, conversationId]);
 

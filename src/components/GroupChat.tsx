@@ -289,11 +289,82 @@ export const GroupChat: React.FC = () => {
       );
     };
 
+    // Handle message confirmation: update tempId messages with real DB UUID
+    const handleMessageConfirmed = (data: {
+      tempId: string;
+      messageId: string;
+      createdAt: string;
+    }) => {
+      console.log("Message confirmed:", data);
+      setLogs((prev) =>
+        prev.map((msg) => {
+          if (msg.tempId === data.tempId) {
+            return {
+              ...msg,
+              id: data.messageId,
+              createdAt: data.createdAt || msg.createdAt,
+            };
+          }
+          return msg;
+        }),
+      );
+    };
+
+    // Handle auto-sync history sent on join (reconcile optimistic state)
+    const handleAutoHistory = (payload: { groupId: string; data: any[] }) => {
+      if (payload.groupId !== groupId) return;
+      console.log(
+        `Auto-sync: received ${payload.data?.length} messages for group ${payload.groupId}`,
+      );
+      if (!payload.data || payload.data.length === 0) return;
+
+      setLogs((prev) => {
+        // Build a set of real IDs from server messages
+        const serverMsgs = payload.data.map((m: any) => ({
+          id: m.id,
+          content: m.content,
+          senderId: m.senderId,
+          groupId: m.groupId,
+          type: m.type,
+          mediaUrl: m.mediaUrl,
+          reactions: m.reactions,
+          createdAt: m.createdAt,
+        }));
+        const serverIds = new Set(serverMsgs.map((m: GroupMessage) => m.id));
+
+        // Keep local optimistic messages that aren't yet confirmed (no matching server ID)
+        // Drop local messages that now exist on the server (reconcile)
+        const unresolvedLocal = prev.filter(
+          (local) => !local.id || !serverIds.has(local.id),
+        );
+
+        // Filter out unresolvedLocal items whose content+sender match a server msg (temp→confirmed)
+        const reconciled = unresolvedLocal.filter(
+          (local) =>
+            !serverMsgs.some(
+              (s: GroupMessage) =>
+                s.senderId === userId &&
+                (local.senderId === "Me" || local.senderId === userId) &&
+                s.content === local.content,
+            ),
+        );
+
+        // Merge: server messages + any remaining unresolved local messages
+        const existIds = new Set(serverMsgs.map((m: GroupMessage) => m.id));
+        const finalLocal = reconciled.filter(
+          (m) => !m.id || !existIds.has(m.id),
+        );
+        return [...serverMsgs, ...finalLocal];
+      });
+    };
+
     groupsSocket.on("group_message", handleGroupMessage);
     groupsSocket.on("member_online", handleMemberOnline);
     groupsSocket.on("group_typing", handleGroupTyping);
     groupsSocket.on("group_reaction", handleGroupReaction);
     groupsSocket.on("reaction_removed", handleReactionRemoved);
+    groupsSocket.on("message_confirmed", handleMessageConfirmed);
+    groupsSocket.on("history", handleAutoHistory);
 
     return () => {
       groupsSocket.off("group_message", handleGroupMessage);
@@ -301,6 +372,8 @@ export const GroupChat: React.FC = () => {
       groupsSocket.off("group_typing", handleGroupTyping);
       groupsSocket.off("group_reaction", handleGroupReaction);
       groupsSocket.off("reaction_removed", handleReactionRemoved);
+      groupsSocket.off("message_confirmed", handleMessageConfirmed);
+      groupsSocket.off("history", handleAutoHistory);
     };
   }, [groupsSocket, groupId, userId]);
 
