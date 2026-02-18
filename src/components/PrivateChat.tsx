@@ -237,6 +237,30 @@ export const PrivateChat: React.FC = () => {
     }
   };
 
+  const handlePostStory = async () => {
+    if (!token) return;
+    const text = window.prompt("Enter your status/story:");
+    if (!text) return;
+
+    try {
+      await axios.post(
+        "http://localhost:3000/api/v1/stories",
+        {
+          type: "TEXT",
+          textContent: text,
+          visibility: "FOLLOWERS_ONLY",
+        },
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      alert("Status posted!");
+    } catch (error: any) {
+      console.error("Failed to post status:", error);
+      alert(
+        `Failed to post: ${error.response?.data?.message || error.message}`,
+      );
+    }
+  };
+
   // Fetch/Create conversation ID when recipient changes
   const initConversation = async () => {
     if (!token || !recipientId) return;
@@ -490,6 +514,12 @@ export const PrivateChat: React.FC = () => {
             className="px-3 py-2 bg-emerald-50 text-emerald-600 text-xs font-medium rounded-lg hover:bg-emerald-100 border border-emerald-200"
           >
             Follow
+          </button>
+          <button
+            onClick={handlePostStory}
+            className="px-3 py-2 bg-indigo-50 text-indigo-600 text-xs font-medium rounded-lg hover:bg-indigo-100 border border-indigo-200"
+          >
+            Post Status
           </button>
         </div>
 

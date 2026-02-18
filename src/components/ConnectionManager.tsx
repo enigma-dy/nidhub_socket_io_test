@@ -80,6 +80,7 @@ export const ConnectionManager: React.FC = () => {
       <div className="flex items-center gap-2">
         <StatusPill label="Social" connected={isConnected.social} />
         <StatusPill label="Groups" connected={isConnected.groups} />
+        <StatusPill label="SSE" connected={isConnected.sse} />
       </div>
 
       {/* User ID Display */}
