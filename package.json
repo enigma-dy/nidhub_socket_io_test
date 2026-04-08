@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.31.1",
     "@tailwindcss/vite": "^4.1.18",
     "@types/lodash.debounce": "^4.0.9",
     "@types/react": "^19.2.13",
@@ -19,7 +21,8 @@
     "postcss": "^8.5.6",
     "tailwindcss": "^4.1.18",
     "typescript": "~5.9.3",
-    "vite": "^7.3.1"
+    "vite": "^7.3.1",
+    "wrangler": "^4.81.0"
   },
   "dependencies": {
     "axios": "^1.13.5",
